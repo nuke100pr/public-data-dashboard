@@ -1,0 +1,82 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "public-data-dashboard"
+version = "0.1.0"
+description = "Public dashboard for government-reported agricultural commodity prices in Indian markets"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+dependencies = [
+    "pydantic>=2.6",
+    "pydantic-settings>=2.2",
+    "psycopg[binary]>=3.2",
+    "psycopg-pool>=3.2",
+    "sqlalchemy>=2.0",
+    "httpx>=0.27",
+    "tenacity>=8.2",
+    "typer>=0.12",
+    "pandas>=2.2",
+    "pyarrow>=15",
+    "boto3>=1.34",
+    "apscheduler>=3.10,<4",
+    "fastapi>=0.110",
+    "uvicorn[standard]>=0.29",
+    "python-multipart>=0.0.9",
+    "argon2-cffi>=23.1",
+    "pyjwt>=2.8",
+    "email-validator>=2.1",
+    "scipy>=1.12",
+    "statsmodels>=0.14",
+]
+
+[project.optional-dependencies]
+spark = ["pyspark==3.5.*"]
+dev = ["pytest>=8", "ruff>=0.4", "mypy>=1.9"]
+experiments = [
+    "pymysql>=1.1",
+    "pymongo>=4.6",
+    "cassandra-driver>=3.29",
+    "clickhouse-connect>=0.7",
+    "trino>=0.328",
+    "opensearch-py>=2.4",
+    "elasticsearch>=8.12",
+]
+
+[project.scripts]
+pdd = "pdd_ingestion.cli:app"
+
+[tool.setuptools.packages.find]
+where = ["common", "ingestion", "pipelines", "backend", "statistics", "benchmarks"]
+
+[tool.setuptools.package-data]
+pdd_api = ["queries/*.sql"]
+
+[tool.pytest.ini_options]
+testpaths = ["common/tests", "ingestion/tests", "pipelines/tests", "backend/tests", "statistics/tests"]
+markers = [
+    "db: needs PostgreSQL (TEST_DATABASE_URL)",
+    "spark: needs pyspark + Java",
+]
+filterwarnings = ["ignore::DeprecationWarning"]
+
+[tool.ruff]
+line-length = 140
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "S"]
+ignore = ["S101", "S608", "B008", "S311"]   # asserts in tests; SQL built only from whitelisted identifiers; FastAPI Depends; random in simulators
+
+[tool.mypy]
+python_version = "3.11"
+ignore_missing_imports = true
+
+[tool.ruff.lint.per-file-ignores]
+"**/tests/**" = ["E501"]
+"conftest.py" = ["E501"]
+"pipelines/pdd_pipeline/streaming/*.py" = ["S108"]   # /tmp defaults for a local demo CLI
+"common/pdd_core/config.py" = ["S105"]                # dev-only default secret; production sets JWT_SECRET
+"big-data/databricks/*.py" = ["F821", "E501", "E402"]                 # notebook globals: spark, dbutils, display
+"databases/**/*.py" = ["E501"]

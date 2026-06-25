@@ -1,0 +1,24 @@
+{
+  "name": "pdd-medallion-daily",
+  "tasks": [
+    {
+      "task_key": "medallion",
+      "notebook_task": {
+        "notebook_path": "big-data/databricks/pdd_medallion_pipeline",
+        "source": "GIT",
+        "base_parameters": { "catalog": "workspace", "schema": "pdd", "raw_path": "/Volumes/workspace/pdd/raw" }
+      },
+      "environment_key": "default",
+      "max_retries": 2,
+      "min_retry_interval_millis": 600000,
+      "timeout_seconds": 3600
+    }
+  ],
+  "environments": [
+    { "environment_key": "default",
+      "spec": { "client": "2", "dependencies": ["pydantic>=2.6", "pydantic-settings>=2.2", "psycopg[binary]>=3.2", "pandas>=2.2", "pyarrow>=15", "-e /Workspace/Repos/public-data-dashboard"] } }
+  ],
+  "git_source": { "git_url": "https://github.com/nuke100pr/public-data-dashboard", "git_provider": "gitHub", "git_branch": "main" },
+  "schedule": { "quartz_cron_expression": "0 30 4 * * ?", "timezone_id": "Asia/Kolkata", "pause_status": "PAUSED" },
+  "email_notifications": { "on_failure": [] }
+}

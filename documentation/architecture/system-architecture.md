@@ -1,5 +1,7 @@
 # System Architecture
 
+Decisions taken during implementation are recorded in [decisions/README.md](../decisions/README.md).
+
 ## 1. Guiding decisions
 
 | # | Decision | Why |

@@ -1,82 +1,61 @@
-# Repository Structure
-
-Monorepo. Folders are created **when their module is built**, not up front (an empty `databases/cassandra/` proves nothing). Items marked *(S1)* exist after Stage 1; later stages are marked.
+# Repository Structure (as built)
 
 ```text
 public-data-dashboard/
-├── README.md
-├── docker-compose.yml               # core services; optional profiles for experiments
-├── .env.example                     # every variable documented, no secrets
-├── Makefile                         # make up / test / ingest / backfill / bench
-├── pyproject.toml                   # uv workspace: backend, pdd_pipeline, statistics
+├── README.md · Makefile · pyproject.toml · conftest.py · Dockerfile · docker-compose.yml · .env.example
+├── .github/workflows/ci.yml          # lint + all Python tests (with PostgreSQL service) + frontend build
 │
-├── frontend/                        # (S1) React + TS + Vite
-│   ├── src/
-│   │   ├── components/              # SourcePanel, FreshnessBadge, NotReported, DataTable
-│   │   ├── pages/                   # Home, Commodity, Compare, Regions, Downloads, Admin
-│   │   ├── charts/                  # PriceHistoryChart, CompareChart, DistributionChart
-│   │   ├── filters/                 # LocationCascade, CommoditySearch, DateRange
-│   │   ├── dashboards/              # (S2) saved dashboards
-│   │   └── services/                # typed API client generated from OpenAPI
-│   └── tests/                       # Playwright smoke tests
-│
-├── backend/                         # (S1) FastAPI app  — package `pdd_api`
-│   ├── pdd_api/
-│   │   ├── main.py
-│   │   ├── config.py
-│   │   ├── api/                     # routers: commodities, locations, prices, datasets, exports, admin
-│   │   ├── auth/                    # (S2)
-│   │   ├── commodities/  markets/  prices/   # service + query modules (explicit SQL for analytics)
-│   │   ├── analytics/               # (S2/S3) statistics, regression, optimisation endpoints
-│   │   ├── exports/                 # async export jobs, CSV injection escaping
-│   │   └── database/                # SQLAlchemy models, session, repositories
-│   ├── migrations/                  # Alembic; first revision applies databases/postgresql/schema
+├── common/pdd_core/                  # shared: config, db, object storage (file:// | s3://), normalise_name, migrations runner
+├── ingestion/pdd_ingestion/
+│   ├── connectors/ogd_api.py         # data.gov.in client: probe, paging, throttle, retries, key redaction
+│   ├── connectors/bulk_csv.py        # register officially downloaded CSVs (backfill)
+│   ├── raw_storage/writer.py         # immutable raw layer + raw_files manifest (sha256 dedup)
+│   ├── metadata/runs.py              # datasets, jobs, runs bookkeeping
+│   ├── scheduling/worker.py          # APScheduler + advisory locks + retries + queued manual runs
+│   ├── service.py · notify.py · cli.py   # orchestration, alerts, `pdd` command
+│   └── tests/                        # end-to-end with a fake OGD API (synthetic data)
+├── pipelines/pdd_pipeline/
+│   ├── rules.py · parse.py · quality.py   # rule catalogue, source-string parsing, pandas validation/cleaning
+│   ├── entities.py                   # set-based name → canonical id resolution (provisional entities)
+│   ├── lake.py · load.py · process.py     # Parquet layers, transactional ELT load, run orchestration + R12 outliers
+│   ├── spark/cleaning.py · spark/job.py   # PySpark rules (parity-tested) and batch reprocessing job
+│   ├── streaming/replay.py · streaming/streaming_job.py   # SIMULATED replay + Structured Streaming
 │   └── tests/
-│
-├── ingestion/                       # (S1) package `pdd_ingestion`
-│   ├── connectors/                  # ogd_api.py (data.gov.in), bulk_csv.py
-│   ├── scheduling/                  # (S2) APScheduler worker, locks
-│   ├── validation/                  # rule definitions shared with pipelines
-│   ├── raw_storage/                 # object-store writer, manifests, sha256
-│   └── metadata/                    # source/dataset/run bookkeeping
-│
-├── pipelines/                       # package `pdd_pipeline`
-│   ├── etl/                         # (S1) orchestration of layers, load/merge to PostgreSQL
-│   ├── cleaning/                    # (S1) normalisation + alias mapping (pandas)
-│   ├── pyspark/                     # (S2) same steps in PySpark; parity tests
-│   ├── aggregation/                 # (S1) daily/weekly/monthly summaries
-│   ├── data_quality/                # (S1) reports
-│   └── streaming/                   # (S3) Structured Streaming replay (simulated)
+├── backend/pdd_api/
+│   ├── main.py · db.py · models.py · deps.py · security.py · ratelimit.py · meta.py · search.py · exports.py
+│   ├── routers/                      # catalog, prices, auth, dashboards, exports, analytics, admin, experiments
+│   ├── queries/*.sql                 # explicit analytical SQL (named, parameterised)
+│   └── tests/                        # 19 API tests on a real PostgreSQL loaded through the real pipeline
+├── statistics/pdd_stats/             # descriptive, hypothesis, regression, optimisation, experiments (+ tests)
+├── frontend/                         # React + TypeScript + Vite + ECharts (pages/, components/, charts/, filters/, dashboards/, services/)
 │
 ├── databases/
-│   ├── postgresql/                  # (S1) schema/*.sql, queries/*.sql, explain/ before-after plans
-│   ├── aurora/  mysql/  mongodb/  dynamodb/  cassandra/  search/     # (S2–S3) one README + compose profile + scripts each
-│
-├── analytics-engines/               # (S3) clickhouse/  trino/  starrocks/
-├── big-data/                        # (S3) hadoop/  hive/  spark/  databricks/
-├── statistics/                      # (S2–S3) descriptive/ hypothesis_testing/ regression/ experiments/ optimisation/
-├── visualisation/tableau/           # (S3) workbook + connection guide
-├── benchmarks/                      # (S3) ingestion/ databases/ spark/ analytical_queries/ + results/*.md with hardware
-├── data/                            # git-ignored local MinIO volume; fixtures/ is committed (small, real samples)
+│   ├── postgresql/schema/*.sql       # 001 core · 002 views · 003 roles · 004 experiments+simulation · 005 entity merge · 010 seed
+│   ├── postgresql/tests/             # throw-away-cluster schema smoke test
+│   ├── mysql/ · mongodb/ · dynamodb/ · cassandra/   # comparison lab (schema + run_lab.py + README)
+│   ├── aurora/                       # create/benchmark/failover/destroy scripts + connection probe
+│   └── search/                       # OpenSearch/Elasticsearch mappings, sync (alias swap), comparison
+├── analytics-engines/clickhouse/ · trino/ · starrocks/
+├── big-data/hadoop/ · hive/ · spark/ · databricks/
+├── visualisation/tableau/            # reporting views / CSV extracts + workbook guide
+├── benchmarks/pdd_bench/             # snapshot export, W1–W5 workloads, harness, PostgreSQL optimisation, lab helpers
+│   └── results/                      # filled only from real runs (with hardware + data context)
 └── documentation/
-    ├── requirements/                # SRS
-    ├── architecture/                # architecture, stack, this file, analytical DB architecture
-    ├── database/                    # design + ER diagram
-    ├── data-lineage/                # ingestion + ETL design, lineage
-    ├── api/                         # (S1) generated OpenAPI + guide
-    ├── deployment/                  # (S4)
+    ├── requirements/ · architecture/ · database/ · data-lineage/ · api/ · deployment/
+    ├── decisions/README.md           # ADR-001 … ADR-023
+    ├── guides/launch-checklist.md
+    ├── career/                       # interview Q&A, resume description
     └── roadmap.md
 ```
 
-Python package names use underscores (importable); folder names in the brief that use hyphens (`raw-storage`, `data-quality`) are mapped to underscores for that reason.
+Python packages live one level down (`ingestion/pdd_ingestion`, …) so the folders named in the brief stay
+top-level while imports remain clean; one `pyproject.toml` installs them all (`pip install -e .`).
 
 ## Dependency direction
 
 ```text
-frontend ──HTTP──▶ backend ──▶ database (SQLAlchemy models)
-ingestion ──▶ raw storage, metadata tables
-pipelines ──▶ ingestion.validation (rules), raw storage, PostgreSQL
-experiments (databases/*, analytics-engines/*, big-data/*) ──read──▶ lake files / PostgreSQL read-only role
+frontend ──HTTP──▶ backend (pdd_api) ──▶ pdd_stats, pdd_core
+ingestion (pdd_ingestion) ──▶ pdd_core ; triggers pipelines (pdd_pipeline) ──▶ pdd_core, pdd_ingestion.metadata
+benchmarks/databases/analytics-engines/big-data ──read──▶ PostgreSQL (read-only role) and lake snapshots
 ```
-
-Nothing in `backend/`, `ingestion/` or `pipelines/` imports from an experiment module.
+Nothing in `backend/`, `ingestion/` or `pipelines/` imports an experiment module.

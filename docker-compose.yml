@@ -1,0 +1,176 @@
+# Core app: `docker compose up -d`  (postgres, minio, api, worker, web)
+# Experiments are opt-in profiles, e.g. `docker compose --profile clickhouse up -d`.
+x-app-env: &app-env
+  DATABASE_URL: postgresql://${POSTGRES_USER:-pdd}:${POSTGRES_PASSWORD:-pdd}@postgres:5432/${POSTGRES_DB:-pdd}
+  RAW_STORE_URI: s3://pdd-raw
+  LAKE_STORE_URI: s3://pdd-lake
+  EXPORT_STORE_URI: s3://pdd-exports
+  S3_ENDPOINT_URL: http://minio:9000
+  AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-minioadmin}
+  AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-minioadmin}
+  OGD_API_KEY: ${OGD_API_KEY:-}
+  OGD_RESOURCE_ID: ${OGD_RESOURCE_ID:-}
+  JWT_SECRET: ${JWT_SECRET:-change-me}
+  CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:8080}
+  ADMIN_EMAILS: ${ADMIN_EMAILS:-}
+  ALERT_WEBHOOK_URL: ${ALERT_WEBHOOK_URL:-}
+  OPENSEARCH_URL: ${OPENSEARCH_URL:-}
+
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-pdd}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-pdd}
+      POSTGRES_DB: ${POSTGRES_DB:-pdd}
+    ports: ["5432:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-pdd}"], interval: 5s, retries: 20 }
+
+  minio:
+    image: minio/minio:latest
+    command: server /data --console-address ":9001"
+    environment: { MINIO_ROOT_USER: "${AWS_ACCESS_KEY_ID:-minioadmin}", MINIO_ROOT_PASSWORD: "${AWS_SECRET_ACCESS_KEY:-minioadmin}" }
+    ports: ["9000:9000", "9001:9001"]
+    volumes: [minio:/data]
+    healthcheck: { test: ["CMD", "mc", "ready", "local"], interval: 5s, retries: 20 }
+
+  minio-init:
+    image: minio/mc:latest
+    depends_on: { minio: { condition: service_healthy } }
+    entrypoint: >
+      sh -c "mc alias set local http://minio:9000 $${MINIO_USER} $${MINIO_PASS} &&
+             mc mb -p --with-lock local/pdd-raw && mc mb -p local/pdd-lake local/pdd-exports &&
+             mc ilm rule add --expire-days 2 local/pdd-exports || true"
+    environment: { MINIO_USER: "${AWS_ACCESS_KEY_ID:-minioadmin}", MINIO_PASS: "${AWS_SECRET_ACCESS_KEY:-minioadmin}" }
+
+  migrate:
+    build: .
+    command: ["pdd", "migrate"]
+    environment: *app-env
+    depends_on: { postgres: { condition: service_healthy } }
+
+  api:
+    build: .
+    environment: *app-env
+    ports: ["8000:8000"]
+    depends_on: { migrate: { condition: service_completed_successfully }, minio-init: { condition: service_completed_successfully } }
+
+  worker:
+    build: .
+    command: ["pdd", "worker"]
+    environment: *app-env
+    depends_on: { migrate: { condition: service_completed_successfully }, minio-init: { condition: service_completed_successfully } }
+
+  web:
+    build: ./frontend
+    ports: ["8080:80"]
+    depends_on: [api]
+
+  # ---------------------------------------------------------------- experiments (opt-in)
+  spark:
+    profiles: [spark]
+    build: { context: ., target: spark }
+    environment: *app-env
+    command: ["sleep", "infinity"]
+
+  opensearch:
+    profiles: [search]
+    image: opensearchproject/opensearch:2.18.0
+    environment: { discovery.type: single-node, DISABLE_SECURITY_PLUGIN: "true", OPENSEARCH_JAVA_OPTS: "-Xms512m -Xmx512m" }
+    ports: ["9200:9200"]
+
+  elasticsearch:
+    profiles: [search-compare]
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.16.1
+    environment: { discovery.type: single-node, xpack.security.enabled: "false", ES_JAVA_OPTS: "-Xms512m -Xmx512m" }
+    ports: ["9201:9200"]
+
+  clickhouse:
+    profiles: [clickhouse]
+    image: clickhouse/clickhouse-server:24.8
+    ports: ["8123:8123", "9009:9000"]
+    environment: { CLICKHOUSE_USER: pdd, CLICKHOUSE_PASSWORD: pdd, CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: "1" }
+    ulimits: { nofile: { soft: 262144, hard: 262144 } }
+
+  starrocks:
+    profiles: [starrocks]
+    image: starrocks/allin1-ubuntu:3.3-latest
+    ports: ["9030:9030", "8030:8030"]
+
+  hive-metastore-db:
+    profiles: [trino, hadoop]
+    image: postgres:16
+    environment: { POSTGRES_USER: hive, POSTGRES_PASSWORD: hive, POSTGRES_DB: metastore }
+
+  hive-metastore:
+    profiles: [trino, hadoop]
+    image: apache/hive:4.0.1
+    environment:
+      SERVICE_NAME: metastore
+      DB_DRIVER: postgres
+      SERVICE_OPTS: >-
+        -Djavax.jdo.option.ConnectionDriverName=org.postgresql.Driver
+        -Djavax.jdo.option.ConnectionURL=jdbc:postgresql://hive-metastore-db:5432/metastore
+        -Djavax.jdo.option.ConnectionUserName=hive -Djavax.jdo.option.ConnectionPassword=hive
+    volumes: ["./big-data/hive/conf/hive-site.xml:/opt/hive/conf/hive-site.xml:ro"]
+    depends_on: [hive-metastore-db]
+    ports: ["9083:9083"]
+
+  trino:
+    profiles: [trino]
+    image: trinodb/trino:464
+    ports: ["8088:8080"]
+    volumes: ["./analytics-engines/trino/catalog:/etc/trino/catalog:ro"]
+    depends_on: [hive-metastore, postgres]
+
+  namenode:
+    profiles: [hadoop]
+    image: apache/hadoop:3.4.1
+    command: ["hdfs", "namenode"]
+    hostname: namenode
+    environment: { ENSURE_NAMENODE_DIR: /tmp/hadoop-root/dfs/name }
+    env_file: [big-data/hadoop/hadoop.env]
+    ports: ["9870:9870"]
+
+  datanode:
+    profiles: [hadoop]
+    image: apache/hadoop:3.4.1
+    command: ["hdfs", "datanode"]
+    env_file: [big-data/hadoop/hadoop.env]
+    depends_on: [namenode]
+
+  hiveserver2:
+    profiles: [hadoop]
+    image: apache/hive:4.0.1
+    environment: { SERVICE_NAME: hiveserver2, IS_RESUME: "true", SERVICE_OPTS: "-Dhive.metastore.uris=thrift://hive-metastore:9083" }
+    ports: ["10000:10000", "10002:10002"]
+    depends_on: [hive-metastore, namenode]
+
+  mysql:
+    profiles: [mysql]
+    image: mysql:8.4
+    environment: { MYSQL_ROOT_PASSWORD: pdd, MYSQL_DATABASE: pdd, MYSQL_USER: pdd, MYSQL_PASSWORD: pdd }
+    ports: ["3306:3306"]
+    command: ["--local-infile=1"]
+
+  mongodb:
+    profiles: [mongodb]
+    image: mongo:7
+    ports: ["27017:27017"]
+
+  dynamodb:
+    profiles: [dynamodb]
+    image: amazon/dynamodb-local:2.5.3
+    command: ["-jar", "DynamoDBLocal.jar", "-sharedDb", "-inMemory"]
+    ports: ["8001:8000"]
+
+  cassandra:
+    profiles: [cassandra]
+    image: cassandra:5.0
+    environment: { MAX_HEAP_SIZE: 1G, HEAP_NEWSIZE: 200M }
+    ports: ["9042:9042"]
+
+volumes:
+  pgdata:
+  minio:

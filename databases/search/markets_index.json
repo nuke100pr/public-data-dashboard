@@ -1,0 +1,23 @@
+{
+  "settings": {
+    "number_of_shards": 1, "number_of_replicas": 0,
+    "analysis": {
+      "filter": { "autocomplete_ngram": { "type": "edge_ngram", "min_gram": 2, "max_gram": 15 } },
+      "analyzer": {
+        "autocomplete": { "type": "custom", "tokenizer": "standard", "filter": ["lowercase", "asciifolding", "autocomplete_ngram"] },
+        "name_search": { "type": "custom", "tokenizer": "standard", "filter": ["lowercase", "asciifolding"] }
+      }
+    }
+  },
+  "mappings": {
+    "properties": {
+      "market_id": { "type": "integer" },
+      "name": { "type": "text", "analyzer": "autocomplete", "search_analyzer": "name_search" },
+      "district": { "type": "text", "fields": { "keyword": { "type": "keyword" } } },
+      "state": { "type": "keyword" },
+      "state_id": { "type": "integer" },
+      "commodity_ids": { "type": "integer" },
+      "last_reported_date": { "type": "date" }
+    }
+  }
+}

@@ -1,0 +1,9 @@
+<configuration>
+  <property><name>hive.metastore.warehouse.dir</name><value>hdfs://namenode:8020/warehouse</value></property>
+  <property><name>fs.defaultFS</name><value>hdfs://namenode:8020</value></property>
+  <property><name>hive.metastore.uris</name><value>thrift://hive-metastore:9083</value></property>
+  <property><name>fs.s3a.endpoint</name><value>http://minio:9000</value></property>
+  <property><name>fs.s3a.path.style.access</name><value>true</value></property>
+  <property><name>fs.s3a.access.key</name><value>minioadmin</value></property>
+  <property><name>fs.s3a.secret.key</name><value>minioadmin</value></property>
+</configuration>

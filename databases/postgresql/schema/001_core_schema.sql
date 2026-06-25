@@ -71,6 +71,7 @@ CREATE TABLE datasets (
     original_url      text NOT NULL,                            -- dataset page shown to users
     api_resource_id   text,                                     -- data.gov.in resource UUID (configurable)
     resource_verified_at timestamptz,                           -- NULL until a human/probe confirmed it
+    api_params        jsonb NOT NULL DEFAULT '{}'::jsonb,       -- field map + date filter format found by the probe
     publication_frequency text NOT NULL DEFAULT 'daily',
     expected_lag_days smallint NOT NULL DEFAULT 2,              -- freshness alert threshold
     coverage_notes    text,

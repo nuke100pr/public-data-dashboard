@@ -1,45 +1,67 @@
-# Public Data Dashboard
+# Public Data Dashboard — Mandi Price Explorer
 
-A public, open-source dashboard for exploring **government-reported wholesale prices of agricultural commodities in Indian markets (mandis)** — search a commodity, filter by state, district and market, chart history, compare markets and download clean data with full source attribution.
+A public dashboard for **government-reported wholesale prices of agricultural commodities in Indian markets
+(mandis)**: search a commodity, filter by state, district and market, chart its history, compare markets and
+regions, run statistical tools, and download clean data — with the source, licence and reporting date on everything.
 
-Underneath the simple interface is a complete data-engineering stack: immutable raw ingestion from the official Open Government Data API, rule-based validation and cleaning (pandas → PySpark), a partitioned PostgreSQL serving model with lineage and idempotent loads, and isolated, benchmarked experiments with ClickHouse, StarRocks, Trino, Hadoop/Hive, Databricks, streaming, NoSQL stores, statistics, optimisation and Tableau.
+Underneath: an idempotent, lineage-tracked data pipeline (Python + PySpark → partitioned PostgreSQL), a FastAPI
+REST API, a React frontend, and isolated, reproducible experiments with ClickHouse, StarRocks, Trino,
+Hadoop/Hive, Databricks, Spark Structured Streaming, MySQL, MongoDB, DynamoDB, Cassandra, Aurora,
+OpenSearch/Elasticsearch and Tableau.
 
-> **Status: design stage.** The design package and a tested PostgreSQL schema are in place. Application modules are built next, in the order set out in the [roadmap](documentation/roadmap.md).
+> Prices come from datasets generated through **AGMARKNET** (Ministry of Agriculture & Farmers Welfare) and
+> published on the **Open Government Data Platform India** ([data.gov.in](https://data.gov.in)) under the
+> [Government Open Data License – India](https://data.gov.in/government-open-data-license-india).
+> They are **reported prices for a reporting date — not live or guaranteed trading prices.** Missing reports are
+> shown as missing, never as zero.
 
-## Data source and licence
-
-Prices come from datasets generated through the **AGMARKNET** portal (Ministry of Agriculture & Farmers Welfare) and published on the **Open Government Data (OGD) Platform India** ([data.gov.in](https://data.gov.in)) under the [Government Open Data License – India](https://data.gov.in/government-open-data-license-india).
-
-These are **reported prices for a reporting date, not live or guaranteed trading prices.** Missing reports are shown as missing, never as zero.
-
-## Design documents
-
-| Document | What it covers |
+## What is in the box
+| Area | Highlights |
 |---|---|
-| [Software requirements specification](documentation/requirements/software-requirements-specification.md) | Scope, users, functional and non-functional requirements, integrity rules, acceptance criteria |
-| [System architecture](documentation/architecture/system-architecture.md) | Components, runtime flows, deployment, security, REST API overview |
-| [Technology stack](documentation/architecture/technology-stack.md) | Every technology and the question it answers; what is deliberately not used |
-| [Repository structure](documentation/architecture/repository-structure.md) | Monorepo layout and dependency rules |
-| [Database design](documentation/database/database-design.md) | ER diagram, table catalogue, partitioning, indexes, MVs, idempotent merge, example SQL |
-| [Ingestion architecture](documentation/data-lineage/ingestion-architecture.md) | OGD connector, raw layer, change detection, retries, scheduling |
-| [ETL / ELT pipeline design](documentation/data-lineage/etl-pipeline-design.md) | Layers, validation rules, cleaning, PySpark plan, lineage |
-| [Analytical database architecture](documentation/architecture/analytical-database-architecture.md) | ClickHouse, StarRocks, Trino, Hive, Databricks and the benchmark workload |
-| [Roadmap](documentation/roadmap.md) | Ordered modules with exit criteria |
+| Ingestion | data.gov.in client with a verification probe, paging, throttling, retries; bulk CSV backfill; scheduler worker with advisory locks, retry chains, alerts |
+| Raw layer | write-once objects (local disk or S3/MinIO), SHA-256 dedup, manifests |
+| Pipeline | 12 validation rules, name normalisation + provisional entities, Parquet layers, one-transaction ELT load, dataset versions, revision history, step-level lineage; pandas ↔ PySpark parity-tested |
+| Database | PostgreSQL 16: yearly partitions, covering indexes, summary tables, concurrently refreshed MVs, least-privilege roles |
+| API | 51 endpoints: catalogue, prices (records/latest/history/compare/regions/statistics), exports (ZIP + data dictionary + source), analytics, auth, dashboards, admin, experiments |
+| Frontend | search with suggestions, cascading filters, charts with gaps for missing data, comparison, regions, analysis tools, saved dashboards, admin |
+| Statistics | descriptives, Welch/Mann–Whitney + block bootstrap, exploratory regression vs naive baseline, LP sourcing calculator, A/B framework with power analysis |
+| Experiments | engine and database modules under `analytics-engines/`, `big-data/`, `databases/`, with a shared benchmark harness |
 
-## Try the schema
-
-Requires PostgreSQL 16 server binaries (`initdb`, `pg_ctl`). Run as a non-root user:
-
+## Quick start
 ```bash
-databases/postgresql/tests/run_schema_tests.sh
-# → ALL SCHEMA SMOKE TESTS PASSED
+cp .env.example .env            # add OGD_API_KEY and OGD_RESOURCE_ID from data.gov.in
+docker compose up -d --build    # postgres, minio, api, worker, web  →  http://localhost:8080
+docker compose exec api pdd probe
+docker compose exec api pdd backfill --from 2024-01-01 --to 2024-12-31
 ```
+Without Docker: see [deployment](documentation/deployment/README.md). Commands: `make help`.
 
-It creates a throw-away cluster, applies `databases/postgresql/schema/*.sql`, and checks idempotent re-loads, revision capture, rejection of zero prices, partition pruning, summaries and materialised views (using a few clearly synthetic test rows).
+## Tests
+```bash
+make test-unit                                                   # no external services
+TEST_DATABASE_URL=postgresql://user:pass@localhost:5432/postgres make test-db test-spark
+databases/postgresql/tests/run_schema_tests.sh                   # throw-away cluster schema test
+```
+51 Python tests (rules, ingestion end to end, Spark parity, Spark job, streaming, statistics, API) plus the schema
+smoke test. All test data is synthetic and clearly named (`TEST MARKET …`).
+
+## Documentation
+| | |
+|---|---|
+| [Requirements (SRS)](documentation/requirements/software-requirements-specification.md) | [System architecture](documentation/architecture/system-architecture.md) |
+| [Technology stack](documentation/architecture/technology-stack.md) | [Repository structure](documentation/architecture/repository-structure.md) |
+| [Database design + ER diagram](documentation/database/database-design.md) | [Ingestion architecture](documentation/data-lineage/ingestion-architecture.md) |
+| [ETL/ELT pipeline](documentation/data-lineage/etl-pipeline-design.md) | [Analytical databases](documentation/architecture/analytical-database-architecture.md) |
+| [Decision log (ADRs)](documentation/decisions/README.md) | [REST API](documentation/api/README.md) |
+| [Deployment](documentation/deployment/README.md) | [Benchmarks](benchmarks/README.md) |
+| [Launch checklist](documentation/guides/launch-checklist.md) | [Roadmap & status](documentation/roadmap.md) |
+| [Interview Q&A](documentation/career/interview-questions.md) | [Resume description](documentation/career/resume-description.md) |
 
 ## Principles
-
 - Real, permitted public data only; no scraping of prohibited sources.
-- Raw data is immutable; every served row traces back to a raw file and dataset version.
-- No fabricated values, statistics or benchmark results; every benchmark records its hardware and configuration.
-- PostgreSQL serves the product; other engines live in isolated comparison modules until a measured need says otherwise.
+- Raw data is immutable; every served row traces back to a raw file and a dataset version.
+- No fabricated values, statistics or benchmark results; simulated and synthetic data are labelled and isolated.
+- PostgreSQL serves the product; other engines stay in comparison modules unless a measured need says otherwise.
+
+## Licence
+Code: MIT. Data: Government Open Data License – India — attribute the original source when reusing.

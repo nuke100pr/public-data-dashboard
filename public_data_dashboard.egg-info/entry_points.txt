@@ -1,0 +1,2 @@
+[console_scripts]
+pdd = pdd_ingestion.cli:app

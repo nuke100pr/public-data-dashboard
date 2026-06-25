@@ -8,7 +8,7 @@ Rule for this project: **every technology either serves the product or is a self
 |---|---|---|---|
 | Language | Python 3.12 | Same language for API, ingestion, PySpark and statistics; shared validation code | Java/Scala (better Spark fit, worse for API + stats), Node (weak data stack) |
 | API framework | FastAPI + Pydantic v2 | Typed validation at the boundary, automatic OpenAPI, async I/O | Django REST (heavier), Flask (more glue) |
-| ORM | SQLAlchemy 2.0 + Alembic | Mature ORM for CRUD (users, dashboards, metadata) and Core/text SQL for analytics; Alembic for migrations | Django ORM, SQLModel |
+| ORM | SQLAlchemy 2.0 (ORM for CRUD) + numbered SQL migrations | ORM for users, dashboards, exports; explicit SQL for analytics; SQL-first migrations because the schema uses partitions, PL/pgSQL and MVs (ADR-007) | Django ORM, SQLModel |
 | Primary DB | PostgreSQL 16 | Constraints, transactions, declarative partitioning, materialised views, window functions, `pg_trgm`, `EXPLAIN (ANALYZE, BUFFERS)` | MySQL (compared in Stage 3) |
 | Object storage | MinIO locally, S3/R2 in cloud | S3 API everywhere; raw immutability; Spark/Hive/Trino/ClickHouse all read it | Local disk (no parity with cloud) |
 | File format | Parquet (Snappy); JSON.gz for raw API pages | Columnar, typed, splittable; raw kept byte-identical | CSV for clean layer (untyped, slow) |
@@ -38,7 +38,7 @@ Rule for this project: **every technology either serves the product or is a self
 | Wide-column | **Cassandra** | Partition / clustering design for time-series by (commodity, market, year); tombstones, consistency levels | Full or scaled history |
 | Search | **Elasticsearch** vs **OpenSearch** | Same mappings, analysers and queries; latency and relevance compared with `pg_trgm` | Commodities, markets, aliases |
 | Statistics | SciPy, statsmodels, scikit-learn | Hypothesis tests, regression, evaluation on real data | Clean data |
-| Optimisation | PuLP (CBC solver) or SciPy `linprog` | Hypothetical sourcing allocation under user-stated costs and constraints | User inputs + reported prices |
+| Optimisation | SciPy `linprog` (HiGHS) — ADR-013 | Hypothetical sourcing allocation under user-stated costs and constraints | User inputs + reported prices |
 | BI | **Tableau** (Public/Desktop) | Reporting workbook on a prepared extract; documented connection | Aggregated Parquet/CSV or read-only PostgreSQL |
 
 ## 3. Deliberately not used

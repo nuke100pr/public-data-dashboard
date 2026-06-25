@@ -71,7 +71,9 @@ SELECT ds.dataset_id, ds.code, ds.title, src.organisation, ds.original_url,
        src.licence_name, src.licence_url,
        dv.dataset_version_id AS current_version_id,
        dv.max_arrival_date   AS last_reported_date,
-       dv.published_at       AS last_ingested_at,
+       dv.published_at       AS last_data_change_at,
+       (SELECT max(r.finished_at) FROM ingestion_runs r JOIN ingestion_jobs j USING (job_id)
+        WHERE j.dataset_id = ds.dataset_id AND r.status = 'succeeded') AS last_ingested_at,
        (current_date - dv.max_arrival_date) AS lag_days,
        (current_date - dv.max_arrival_date) > ds.expected_lag_days AS is_stale
 FROM datasets ds

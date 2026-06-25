@@ -1,0 +1,40 @@
+Metadata-Version: 2.4
+Name: public-data-dashboard
+Version: 0.1.0
+Summary: Public dashboard for government-reported agricultural commodity prices in Indian markets
+License: MIT
+Requires-Python: >=3.11
+Requires-Dist: pydantic>=2.6
+Requires-Dist: pydantic-settings>=2.2
+Requires-Dist: psycopg[binary]>=3.2
+Requires-Dist: psycopg-pool>=3.2
+Requires-Dist: sqlalchemy>=2.0
+Requires-Dist: httpx>=0.27
+Requires-Dist: tenacity>=8.2
+Requires-Dist: typer>=0.12
+Requires-Dist: pandas>=2.2
+Requires-Dist: pyarrow>=15
+Requires-Dist: boto3>=1.34
+Requires-Dist: apscheduler<4,>=3.10
+Requires-Dist: fastapi>=0.110
+Requires-Dist: uvicorn[standard]>=0.29
+Requires-Dist: python-multipart>=0.0.9
+Requires-Dist: argon2-cffi>=23.1
+Requires-Dist: pyjwt>=2.8
+Requires-Dist: email-validator>=2.1
+Requires-Dist: scipy>=1.12
+Requires-Dist: statsmodels>=0.14
+Provides-Extra: spark
+Requires-Dist: pyspark==3.5.*; extra == "spark"
+Provides-Extra: dev
+Requires-Dist: pytest>=8; extra == "dev"
+Requires-Dist: ruff>=0.4; extra == "dev"
+Requires-Dist: mypy>=1.9; extra == "dev"
+Provides-Extra: experiments
+Requires-Dist: pymysql>=1.1; extra == "experiments"
+Requires-Dist: pymongo>=4.6; extra == "experiments"
+Requires-Dist: cassandra-driver>=3.29; extra == "experiments"
+Requires-Dist: clickhouse-connect>=0.7; extra == "experiments"
+Requires-Dist: trino>=0.328; extra == "experiments"
+Requires-Dist: opensearch-py>=2.4; extra == "experiments"
+Requires-Dist: elasticsearch>=8.12; extra == "experiments"

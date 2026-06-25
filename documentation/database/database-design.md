@@ -7,7 +7,11 @@ Executable DDL: [`databases/postgresql/schema/`](../../databases/postgresql/sche
 | `001_core_schema.sql` | Tables, constraints, indexes, partitioning, merge / summary / retention functions |
 | `002_views.sql` | Materialised views for the API, freshness view, refresh function |
 | `003_roles.sql` | Least-privilege roles `pdd_app`, `pdd_etl`, `pdd_readonly` |
+| `004_experiments_and_simulation.sql` | A/B assignments + events; isolated `pdd_sim` schema for simulated streaming output |
+| `005_entity_merge.sql` | `merge_market()` / `merge_commodity()` for the name-review queue + summary rebuild |
 | `010_reference_seed.sql` | Source, dataset, units, jobs, API limit policies |
+
+Applied by `pdd migrate` (checksummed runner, ADR-007).
 
 ## 1. Entity–relationship diagram
 
